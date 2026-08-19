@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // F5 — starts the local server, then opens the game in Chrome.
+      "name": "Play in Chrome (localhost)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:8123/index.html",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "serve game",
+      "smartStep": true
+    },
+    {
+      // No server: opens the file straight from disk. Mouse capture works
+      // best this way, but you must start nothing else.
+      "name": "Play in Chrome (file, no server)",
+      "type": "chrome",
+      "request": "launch",
+      "file": "${workspaceFolder}/index.html",
+      "webRoot": "${workspaceFolder}"
+    }
+  ]
+}

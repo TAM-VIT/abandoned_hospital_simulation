@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Survival Showdown — Abandoned Hospital</title>
+<link rel="stylesheet" href="style.css?v=54">
+<script src="https://unpkg.com/three@0.140.0/build/three.min.js"></script>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"></div>
+
+    <div id="timer-wrap">
+      <div class="hud-label">TIME</div>
+      <div id="timer">90.0</div>
+    </div>
+
+    <!-- One flowing column so the tracker can never collide with the list -->
+    <div id="left-hud">
+      <div id="items">
+        <div class="item" data-item="needle">   <span class="dot"></span> NEEDLE</div>
+        <div class="item" data-item="antidote"> <span class="dot"></span> ANTIDOTE</div>
+        <div class="item" data-item="syringe">  <span class="dot"></span> INJECTION</div>
+        <div class="item key" id="surgery-key-row"><span class="dot"></span> SURGERY KEY</div>
+        <div class="item key" id="key-row">     <span class="dot"></span> CABINET KEY</div>
+        <div class="item held" id="held-row">   <span class="dot"></span> HOLDING: <span id="held-name">—</span></div>
+      </div>
+
+      <div id="tracker"><span id="tracker-label">NEAREST ITEM</span> <span id="tracker-dist">--</span>m</div>
+    </div>
+
+    <div id="stamina-wrap">
+      <div class="hud-label">STAMINA</div>
+      <div id="stamina-bar"><div id="stamina-fill"></div></div>
+    </div>
+
+    <div id="minimap-wrap">
+      <div class="hud-label">FLOOR PLAN</div>
+      <canvas id="minimap" width="204" height="144"></canvas>
+    </div>
+
+    <div id="disarm" class="hidden">DISARMED <span id="disarm-time">7.0</span>s</div>
+    <div id="message"></div>
+    <div id="hide-prompt" class="hidden">[E] HIDE</div>
+    <div id="damage-flash"></div>
+  </div>
+
+  <!-- Slatted locker door / bed skirt seen from the inside -->
+  <div id="hide-overlay" class="hidden"></div>
+
+  <!-- Screen-level dip when the ward loses power -->
+  <div id="blackout"></div>
+
+  <div id="lock-prompt" class="hidden">
+    <div class="lp-title">CLICK TO LOOK AROUND</div>
+    <div class="lp-sub">the clock is held until you do</div>
+  </div>
+
+  <!-- ================= START ================= -->
+  <div id="start-screen" class="overlay">
+    <div id="logo">
+      <!-- Drop your logo art in the game folder as logo.png (or .jpg) and it
+           replaces the drawn title below automatically. -->
+      <img id="logo-img" alt="Survival Showdown — Abandoned Hospital">
+      <div class="logo-plate" id="logo-fallback">
+        <svg class="logo-emblem" viewBox="0 0 100 120" aria-hidden="true">
+          <path d="M50 4 6 20v44c0 30 21 45 44 52 23-7 44-22 44-52V20z"
+                fill="#23262a" stroke="#7d848c" stroke-width="3"/>
+          <path d="M50 10 12 24v40c0 26 18 39 38 46 20-7 38-20 38-46V24z"
+                fill="none" stroke="#3d4247" stroke-width="2"/>
+          <circle cx="50" cy="52" r="21" fill="#d9d2c4"/>
+          <path d="M29 52c0-12 9-21 21-21s21 9 21 21c0 9-4 13-6 17H35c-2-4-6-8-6-17z" fill="#efe9dc"/>
+          <ellipse cx="41" cy="50" rx="7" ry="9" fill="#15181a"/>
+          <ellipse cx="59" cy="50" rx="7" ry="9" fill="#15181a"/>
+          <path d="M50 58l-4 8h8z" fill="#15181a"/>
+          <rect x="36" y="70" width="28" height="9" rx="2" fill="#efe9dc"/>
+          <path d="M40 70v9M46 70v9M54 70v9M60 70v9" stroke="#b9b2a4" stroke-width="1.6"/>
+          <path d="M44 88h12v10H44z" fill="#a8121a"/>
+          <path d="M39 93h22v-4H39z" fill="#a8121a"/>
+        </svg>
+        <h1 class="logo-main">SURVIVAL</h1>
+        <h1 class="logo-main logo-second">SHOWDOWN</h1>
+        <div class="caution-tape"><span>CAUTION · CAUTION · CAUTION · CAUTION</span></div>
+        <div class="logo-sub">ABANDONED HOSPITAL</div>
+      </div>
+    </div>
+    <div class="tagline">
+      <span class="tag-rule"></span>
+      <span class="tag-text">NINETY SECONDS. THEN SHE WINS.</span>
+      <span class="tag-rule"></span>
+    </div>
+
+    <div class="menu-grid">
+      <!-- Objective, presented as the patient chart clipped to your bed -->
+      <section class="chart" aria-label="Objective">
+        <header class="chart-head">
+          <span class="chart-cross">✚</span>
+          <span class="chart-title">PATIENT CHART</span>
+          <span class="chart-no">NO. 0077</span>
+        </header>
+        <div class="chart-body">
+          <div class="chart-row"><span class="cl">NAME</span><span class="cv">— you —</span></div>
+          <div class="chart-row"><span class="cl">WARD</span><span class="cv">7 · FOURTH FLOOR</span></div>
+          <div class="chart-row"><span class="cl">STATUS</span><span class="cv bad">POISONED</span></div>
+          <p class="chart-note">
+            Nurse <strong>Agatha</strong> is loose on this floor. Recover the
+            <strong>needle</strong>, the <strong>antidote</strong> and the
+            <strong>injection</strong>, load the syringe, and put her down
+            before the ninety seconds run out.
+          </p>
+          <div class="chart-stamp">QUARANTINE</div>
+        </div>
+      </section>
+
+      <!-- Controls legend -->
+      <section class="legend" aria-label="Controls">
+        <header class="legend-head">CONTROLS</header>
+        <ul class="legend-list">
+          <li><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="act">Move</span></li>
+          <li><span class="keys"><kbd>Mouse</kbd></span><span class="act">Look around</span></li>
+          <li><span class="keys"><kbd>Shift</kbd></span><span class="act">Sprint</span></li>
+          <li><span class="keys"><kbd>Click</kbd><kbd>F</kbd></span><span class="act">Inject her</span></li>
+          <li><span class="keys"><kbd>Q</kbd></span><span class="act">Throw held item</span></li>
+          <li><span class="keys"><kbd>E</kbd></span><span class="act">Hide in locker / under bed</span></li>
+        </ul>
+        <div class="sens-row">
+          <label for="sens-slider">MOUSE SENSITIVITY</label>
+          <input id="sens-slider" type="range" min="0.3" max="3" step="0.05" value="1">
+          <span id="sens-value">1.00×</span>
+        </div>
+        <p class="legend-note">
+          Items are picked up on contact. No button is needed to look — if your
+          browser blocks mouse capture, steer by moving the cursor toward a screen edge.
+          Adjust sensitivity mid-run with <kbd>[</kbd> and <kbd>]</kbd>.
+        </p>
+      </section>
+    </div>
+
+    <button id="start-btn">ENTER THE HOSPITAL</button>
+    <div class="tape-strip" aria-hidden="true"></div>
+  </div>
+
+  <!-- ================= GAME OVER ================= -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1 class="red" id="gameover-title">CAUGHT</h1>
+    <p class="subtitle" id="gameover-text"></p>
+    <button id="retry-btn">TRY AGAIN</button>
+  </div>
+
+  <!-- ================= WIN ================= -->
+  <div id="win-screen" class="overlay hidden">
+    <h1 class="green">SHE'S DOWN</h1>
+    <p class="subtitle" id="win-text">The syringe went in clean. Ward 7 is quiet.</p>
+    <button id="playagain-btn">PLAY AGAIN</button>
+  </div>
+
+  <div id="loading" class="overlay">
+    <h1 class="small">LOADING</h1>
+    <p class="subtitle" id="loading-text">waking the ward…</p>
+  </div>
+</div>
+
+<script src="game.js?v=54"></script>
+</body>
+</html>

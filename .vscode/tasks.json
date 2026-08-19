@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Serves the game folder over http://localhost:8123
+      "label": "serve game",
+      "type": "shell",
+      "command": "python",
+      // -u is important: without it Python buffers its startup banner, the
+      // task never reports "ready", and F5 hangs instead of opening Chrome.
+      "args": ["-u", "-m", "http.server", "8123"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "clear": true
+      },
+      // Tells VS Code the server is "ready" once Python prints its banner,
+      // so the Chrome launch does not sit waiting forever.
+      "problemMatcher": {
+        "pattern": [
+          { "regexp": "^(.*)$", "file": 1, "location": 1, "message": 1 }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "Serving HTTP.*"
+        }
+      }
+    },
+    {
+      "label": "stop game server",
+      "type": "shell",
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile", "-Command",
+          "Get-NetTCPConnection -LocalPort 8123 -State Listen -ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }"
+        ]
+      },
+      "presentation": { "reveal": "silent", "panel": "shared" },
+      "problemMatcher": []
+    }
+  ]
+}
