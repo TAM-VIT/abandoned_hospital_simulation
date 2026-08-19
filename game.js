@@ -3198,36 +3198,9 @@ function updatePlayer(dt) {
   camera.rotation.x = player.pitch;
   camera.rotation.z = bobX * 0.06;
 
-  // Standing at the cabinet with the key opens it.
-  if (cabinet && cabinet.locked) {
-    const cd = Math.hypot(cabinet.x - player.x, cabinet.z - player.z);
-    if (cd < CABINET_REACH) {
-      if (state.hasKey) {
-        cabinet.locked = false;
-        cabinet.lock.visible = false;
-        // The cabinet body is solid, so its centre is never within pickup
-        // range. Bring the contents out to the open floor in front of it.
-        const ux = (player.x - cabinet.x) / cd, uz = (player.z - cabinet.z) / cd;
-        itemMeshes.forEach(m => {
-          if (!m.userData.locked) return;
-          m.userData.locked = false;
-          m.position.set(cabinet.x + ux * 1.7, 1.15, cabinet.z + uz * 1.7);
-        });
-        Sound.unlock();
-        message('CABINET OPEN', 2);
-      } else if (state.cabinetHintT <= 0) {
-        state.cabinetHintT = 2.6;
-        Sound.deny();
-        message(`LOCKED — THE ${cabinet.holds || 'ITEM'} IS INSIDE. FIND THE KEY`, 2.4);
-      }
-    }
-  }
-  state.cabinetHintT -= dt;
-
   // Item pickups.
   for (let i = itemMeshes.length - 1; i >= 0; i--) {
     const it = itemMeshes[i];
-    if (it.userData.locked) continue;                 // sealed in the cabinet
     const d = Math.hypot(it.position.x - player.x, it.position.z - player.z);
     if (d >= 1.5) continue;
 
@@ -3249,18 +3222,6 @@ function updatePlayer(dt) {
       player.stamina = STAM_MAX;
       player.exhausted = false;
       message('ADRENALINE — STAMINA FULL', 1.8);
-      continue;
-    }
-    if (key === 'surgerykey') {
-      state.hasSurgeryKey = true;
-      el('surgery-key-row').classList.add('have');
-      message('SURGERY KEY — IT OPENS THE LOCKED DOORS', 2.6);
-      continue;
-    }
-    if (key === 'key') {
-      state.hasKey = true;
-      el('key-row').classList.add('have');
-      message('CABINET KEY — IT OPENS THE SUPPLY CABINET', 2.6);
       continue;
     }
 
