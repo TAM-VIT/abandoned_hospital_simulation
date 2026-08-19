@@ -53,10 +53,6 @@ const ITEM_DEFS = [
   { key: 'antidote', label: 'ANTIDOTE',  color: 0x6ef0a0 },
   { key: 'syringe',  label: 'INJECTION', color: 0xffd166 }
 ];
-/* Two separate keys. The surgery key gets you through locked doors; the
-   cabinet key, found inside the theatre, opens the supply cabinet. */
-const SURGERY_KEY_DEF = { key: 'surgerykey', label: 'SURGERY KEY', color: 0x8fd4ff };
-const KEY_DEF         = { key: 'key',        label: 'CABINET KEY', color: 0xf0c94a };
 const ADREN_DEF = { key: 'adrenaline', label: 'ADRENALINE',  color: 0xff5c7a };
 
 /* Junk you can pick up and hurl. None of it hurts her — it is something to
@@ -69,7 +65,6 @@ const THROWABLES = [
   { key: 'skull',     label: 'SKULL',        color: 0xcfc4a6 }
 ];
 
-const CABINET_REACH = 2.6;
 
 /* ============================ HELPERS =================================== */
 
@@ -1807,28 +1802,6 @@ function updateGates(dt) {
     const d = Math.hypot(g.x - player.x, g.z - player.z);
     const near = d < 4.0;
 
-    if (g.locked) {
-      if (d < 2.8) {
-        if (state.hasSurgeryKey) {
-          g.locked = false;
-          g.room.locked = false;
-          // Clear the doorway so both of you can move through it.
-          for (const ty of [g.room.doorY - 1, g.room.doorY])
-            for (const tx of [g.room.doorX, g.room.outX])
-              if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H) blockGrid[ty * MAP_W + tx] = 0;
-          g.sign.map = signTexture(g.room.type.name, false);
-          g.sign.map.needsUpdate = true;
-          Sound.unlock();
-          message(`${g.room.type.name} UNLOCKED`, 2);
-        } else if (state.gateHintT <= 0) {
-          state.gateHintT = 2.4;
-          Sound.deny();
-          message(`${g.room.type.name} — LOCKED. FIND THE SURGERY KEY`, 2);
-        }
-      }
-      continue;
-    }
-
     const target = near ? 1 : 0;
     if (g.open !== target) {
       const prev = g.open;
@@ -1840,7 +1813,6 @@ function updateGates(dt) {
       g.leaves[1].rotation.y = -a * g.room.side;
     }
   }
-  state.gateHintT -= dt;
 }
 
 /* ============================ ITEMS ===================================== */
@@ -1942,7 +1914,7 @@ function makeItemMesh(def) {
   }
 
   // Only objective items get a halo light; every live light costs fill rate.
-  if (['needle', 'antidote', 'syringe', 'key', 'surgerykey'].includes(def.key))
+  if (['needle', 'antidote', 'syringe'].includes(def.key))
     g.add(new THREE.PointLight(def.color, 1.5, 6, 1.6));
   g.userData.key = def.key;
   return g;
@@ -2058,29 +2030,12 @@ function drawMinimap() {
     g.fill();
   };
 
-  // Locked gates, so you know which doors still need the key.
-  for (const gt of gates) {
-    if (!gt.locked) continue;
-    g.fillStyle = '#d8a03a';
-    g.fillRect(px(gt.x / TILE) - 2, px(gt.z / TILE) - 2, 4, 4);
-  }
-
   // Objectives still out there.
   for (const it of itemMeshes) {
     const k = it.userData.key;
-    if (k === 'adrenaline') continue;
-    if (it.userData.locked) continue;
-    const col = k === 'surgerykey' ? '#8fd4ff'
-              : k === 'key' ? '#f0c94a'
-              : k === 'skull' ? '#cfc4a6'
+    const col = k === 'skull' ? '#cfc4a6'
               : ['needle', 'antidote', 'syringe'].includes(k) ? '#7fe0a0' : null;
     if (col) dot(it.position.x, it.position.z, col, k === 'skull' ? 1.6 : 2.4);
-  }
-
-  // The cabinet, while it still holds something.
-  if (cabinet && cabinet.locked) {
-    g.fillStyle = '#e0762f';
-    g.fillRect(px(cabinet.x / TILE) - 3, px(cabinet.z / TILE) - 3, 6, 6);
   }
 
   // Her, but only once she is actively hunting you — otherwise the map would
@@ -3355,10 +3310,6 @@ function buildViewSyringe() {
 const state = {
   mode: 'menu',            // menu | play | caught | dead | win
   paused: false,           // mouse escaped — clock held until they click back in
-  hasSurgeryKey: false,    // opens locked doors, including the theatre
-  hasKey: false,           // cabinet key — opens the supply cabinet
-  cabinetHintT: 0,
-  gateHintT: 0,
   trapT: 0,                // seconds still pinned in a trap
   trapStruggle: 0,
   throwT: 0,               // hand-recoil timer after throwing
@@ -3436,10 +3387,6 @@ function startGame() {
   state.items = new Set();
   state.danger = 0;
   state.caughtT = 0;
-  state.hasKey = false;
-  state.hasSurgeryKey = false;
-  state.cabinetHintT = 0;
-  state.gateHintT = 0;
   state.trapT = 0;
   state.trapStruggle = 0;
   state.theatreScareDone = false;
@@ -3469,8 +3416,6 @@ function startGame() {
   scareCorpse.visible = false;
 
   document.querySelectorAll('.item').forEach(n => n.classList.remove('have'));
-  el('key-row').classList.remove('have');
-  el('surgery-key-row').classList.remove('have');
   el('hud').classList.remove('hidden');
   el('start-screen').classList.add('hidden');
   el('gameover-screen').classList.add('hidden');
@@ -3678,6 +3623,12 @@ function setupInput() {
     const k = e.key.toLowerCase();
     held.add(k);
     if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    // Never let a lost pointer lock strand you: any key press resumes play,
+    // falling back to cursor steering if the browser will not re-lock.
+    if (state.paused) {
+      setPaused(false);
+      if (look.mode === 'lock' && !isLocked()) onLockFail();
+    }
     if (!e.repeat && (k === 'f' || k === ' ')) tryInject();
     if (!e.repeat && k === 'q') throwHeld();
     if (!e.repeat && k === 'e') toggleHiding();
@@ -3692,7 +3643,12 @@ function setupInput() {
     syncInput();
   });
   document.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()); syncInput(); });
-  window.addEventListener('blur', () => { held.clear(); syncInput(); });
+  // Any focus/visibility change can swallow a keyup and leave a key "held"
+  // forever, which reads as the controls dying until you refresh.
+  const dropAllKeys = () => { held.clear(); syncInput(); };
+  window.addEventListener('blur', dropAllKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dropAllKeys(); });
+  document.addEventListener('pointerlockchange', dropAllKeys);
 
   document.addEventListener('mousemove', e => {
     const prevX = look.x, prevY = look.y;
@@ -3732,8 +3688,32 @@ function setupInput() {
 
 let last = performance.now();
 
+let frameErrorsLogged = 0;
+
 function frame(now) {
   requestAnimationFrame(frame);
+  try {
+    stepFrame(now);
+  } catch (err) {
+    // One bad frame must not kill the game for the rest of the run. Recover
+    // the camera, log the first few, and keep going.
+    if (frameErrorsLogged++ < 5) console.error('frame error (recovered):', err);
+    sanitiseLook();
+    sanitisePlayer();
+    last = now;
+  }
+}
+
+/** Guard against a NaN position, which would freeze movement permanently. */
+function sanitisePlayer() {
+  if (!Number.isFinite(player.x) || !Number.isFinite(player.z)) {
+    player.x = spawnPoint.x; player.z = spawnPoint.z;
+    unstick(player, PLAYER_R);
+  }
+  if (!Number.isFinite(player.stamina)) player.stamina = STAM_MAX;
+}
+
+function stepFrame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
@@ -3742,6 +3722,7 @@ function frame(now) {
 
     updateCursorLook(dt);
     sanitiseLook();
+    sanitisePlayer();
     updateTraps(dt);
     updatePlayer(dt);
     updateHiding(dt);
@@ -3761,30 +3742,16 @@ function frame(now) {
     // Point at whatever actually advances the run: the key while something is
     // still sealed in the cabinet, otherwise the nearest reachable piece.
     const tr = el('tracker');
-    // Walk the chain in order: surgery key -> cabinet key -> loose pieces.
-    const anyGateLocked = gates.some(g => g.locked);
-    const needSurgery = anyGateLocked && !state.hasSurgeryKey;
-    const needCabinet = !needSurgery && cabinet && cabinet.locked && !state.hasKey;
-    const want = needSurgery ? 'surgerykey' : needCabinet ? 'key' : null;
-
     let best = Infinity;
-    let label = needSurgery ? 'SURGERY KEY' : needCabinet ? 'CABINET KEY' : 'NEAREST ITEM';
+    const label = 'NEAREST ITEM';
     for (const it of itemMeshes) {
       const k = it.userData.key;
-      if (k === 'adrenaline' || it.userData.locked) continue;
-      if (want) { if (k !== want) continue; }
-      else if (k === 'key' || k === 'surgerykey') continue;
+      if (!['needle', 'antidote', 'syringe'].includes(k)) continue;
       best = Math.min(best, Math.hypot(it.position.x - player.x, it.position.z - player.z));
     }
     if (best < Infinity) {
       el('tracker-label').textContent = label;
       el('tracker-dist').textContent = best.toFixed(1);
-      tr.style.display = '';
-    } else if (cabinet && cabinet.locked && state.hasKey) {
-      // Everything left is behind the cabinet doors — steer them to it.
-      el('tracker-label').textContent = 'CABINET';
-      el('tracker-dist').textContent =
-        Math.hypot(cabinet.x - player.x, cabinet.z - player.z).toFixed(1);
       tr.style.display = '';
     } else {
       tr.style.display = 'none';
