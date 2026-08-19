@@ -1969,59 +1969,14 @@ function spawnItems(spawnRoomId) {
   const fallback = rooms.filter(r => r.id !== spawnRoomId && !r.locked);
   while (chosen.length < 3) chosen.push(pick(fallback.length ? fallback : rooms));
 
-  // One of the three is locked in the theatre cabinet — you can see it through
-  // the glass long before you can take it.
-  const lockedIdx = cabinet ? randInt(0, 2) : -1;
-
+  // All three pieces sit out in the ward — no keys, nothing sealed away.
   ITEM_DEFS.forEach((def, i) => {
     const mesh = makeItemMesh(def);
-    if (i === lockedIdx) {
-      mesh.position.set(cabinet.x, 1.42, cabinet.z);
-      mesh.userData.locked = true;
-      cabinet.holds = def.label;
-    } else {
-      const r = chosen[i];
-      mesh.position.set(r.cx * TILE, 1.15, r.cy * TILE);
-    }
+    const r = chosen[i];
+    mesh.position.set(r.cx * TILE, 1.15, r.cy * TILE);
     worldGroup.add(mesh);
     itemMeshes.push(mesh);
   });
-
-  // The surgery key opens the locked doors, so it must sit somewhere you can
-  // reach without one — never behind a locked gate, never in the theatre.
-  if (theatreId >= 0) {
-    const theatre = rooms[theatreId];
-    const keyPool = rooms.filter(r => {
-      if (r.id === theatreId || r.id === spawnRoomId || r.locked) return false;
-      const dSpawn = Math.hypot(r.cx - spawn.cx, r.cy - spawn.cy);
-      const dTheatre = Math.hypot(r.cx - theatre.cx, r.cy - theatre.cy);
-      return dSpawn > 3 && dSpawn < 18 && dTheatre < 20;
-    });
-    const kr = keyPool.length ? pick(keyPool)
-             : pick(rooms.filter(r => r.id !== theatreId && !r.locked));
-    const sKey = makeItemMesh(SURGERY_KEY_DEF);
-    sKey.position.set(kr.cx * TILE, 1.15, kr.cy * TILE);
-    worldGroup.add(sKey);
-    itemMeshes.push(sKey);
-  }
-
-  // The cabinet key waits inside the theatre, dropped clear of the cabinet so
-  // you still have to cross the room for it.
-  if (lockedIdx >= 0 && cabinet) {
-    const t = rooms[theatreId];
-    // Farthest interior corner from the cabinet, so it is never sitting on it.
-    let bx = t.cx * TILE, bz = t.cy * TILE, bestD = -1;
-    for (const [ox, oz] of [[0.22, 0.22], [0.78, 0.22], [0.22, 0.78], [0.78, 0.78]]) {
-      const wx = (t.x + t.w * ox) * TILE, wz = (t.y + t.h * oz) * TILE;
-      if (blockedAt(wx, wz, 0.5)) continue;
-      const d = Math.hypot(wx - cabinet.x, wz - cabinet.z);
-      if (d > bestD) { bestD = d; bx = wx; bz = wz; }
-    }
-    const cKey = makeItemMesh(KEY_DEF);
-    cKey.position.set(bx, 1.05, bz);
-    worldGroup.add(cKey);
-    itemMeshes.push(cKey);
-  }
 
   // Adrenaline, scattered as optional relief. Count varies run to run.
   const adrPool = rooms.filter(r => r.id !== spawnRoomId && !r.locked);
